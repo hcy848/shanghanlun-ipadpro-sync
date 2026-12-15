@@ -1412,7 +1412,7 @@ struct StudyView: View {
                     Text("今日背诵").font(.caption.weight(.semibold)).tracking(1)
                     Spacer()
                     HStack(spacing: 10) {
-                        Text("\\(min(index + 1, ids.count))/\\(ids.count)")
+                        Text("\(min(index + 1, ids.count))/\(ids.count)")
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         Button { showSettings = true } label: { Image(systemName: "gearshape") }
                             .buttonStyle(.bordered)
@@ -1426,7 +1426,7 @@ struct StudyView: View {
                                 VStack(alignment: .leading, spacing: 12) {
                                     Text(article.section.uppercased())
                                         .font(.caption2.bold()).tracking(2).foregroundStyle(.secondary)
-                                    Text("\\(article.id).")
+                                    Text("\(article.id).")
                                         .font(.system(size: 40, weight: .semibold, design: .rounded))
                                         .foregroundStyle(.green)
                                     if !article.formulas.isEmpty {
