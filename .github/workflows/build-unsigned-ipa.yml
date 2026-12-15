@@ -1,0 +1,91 @@
+name: Build iPadOS 18 unsigned IPA (Xcode 16)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 16 (iOS 18 SDK)
+        run: |
+          echo "=== 已安装的 Xcode ==="
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          XCODE=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | head -1)
+          if [ -z "$XCODE" ]; then
+            echo "::error::未找到 Xcode 16，无法用 iOS 18 SDK 编译"
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE"
+          echo "选用: $XCODE"
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+
+      - name: Build for iPad (iOS 18 SDK, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ShanghanRecitation.xcodeproj \
+            -scheme ShanghanRecitation \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: Verify MinimumOSVersion <= 18
+        run: |
+          set -e
+          APP="build/Build/Products/Release-iphoneos/ShanghanRecitation.app"
+          MIN=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist")
+          echo "MinimumOSVersion=$MIN"
+          case "$MIN" in 18.*) echo "OK: 兼容 iPadOS 18";; *) echo "::error::部署目标不是 iOS 18: $MIN"; exit 1;; esac
+
+      - name: Package unsigned IPA
+        if: success()
+        run: |
+          set -euo pipefail
+          APP_PATH="build/Build/Products/Release-iphoneos/ShanghanRecitation.app"
+          test -d "$APP_PATH"
+          # 确保 Info.plist 含 CFBundleExecutable（全能签必需字段）
+          /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string ShanghanRecitation" "$APP_PATH/Info.plist" 2>/dev/null || true
+          EXEC=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_PATH/Info.plist" 2>/dev/null || true)
+          echo "CFBundleExecutable=$EXEC"
+          test -n "$EXEC"
+          mkdir -p ipa/Payload
+          cp -R "$APP_PATH" ipa/Payload/
+          (cd ipa && /usr/bin/zip -qry ../ShanghanRecitation-iPadOS18-unsigned.ipa Payload)
+
+      - name: Upload build log even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPad-build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload unsigned IPA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShanghanRecitation-iPadOS18-unsigned-ipa
+          path: ShanghanRecitation-iPadOS18-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
